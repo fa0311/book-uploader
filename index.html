@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>book アップローダー</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 36rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      label {
+        display: block;
+        margin-top: 1rem;
+      }
+      input[type="text"] {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 0.4rem;
+      }
+      button {
+        margin-top: 1rem;
+        font: inherit;
+        padding: 0.4rem 1.2rem;
+      }
+      ul {
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        margin-top: 0.5rem;
+        overflow-wrap: anywhere;
+      }
+      progress {
+        width: 100%;
+      }
+      .error {
+        color: #d33;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>book アップローダー</h1>
+    <form id="form">
+      <label>
+        ファイル (PDF / EPUB)
+        <input id="files" type="file" accept=".pdf,.epub" multiple required />
+      </label>
+      <label>
+        タイトル (フォルダ名。既存のタイトルを選ぶとそこに追加)
+        <input id="title" type="text" list="titles" autocomplete="off" required />
+      </label>
+      <datalist id="titles">
+        {{range .}}
+        <option value="{{.}}"></option>
+        {{end}}
+      </datalist>
+      <button>アップロード</button>
+    </form>
+    <ul id="results"></ul>
+    <p>Kavita には毎日のスキャンで反映されます。すぐ読みたいときは Kavita で book をスキャンしてください。</p>
+
+    <script>
+      const form = document.getElementById("form");
+      const files = document.getElementById("files");
+      const title = document.getElementById("title");
+      const results = document.getElementById("results");
+
+      files.addEventListener("change", () => {
+        if (title.value === "" && files.files.length > 0) {
+          title.value = files.files[0].name.replace(/\.[^.]+$/, "");
+        }
+      });
+
+      const send = (file, progress) =>
+        new Promise((resolve) => {
+          const body = new FormData();
+          body.append("title", title.value);
+          body.append("file", file);
+          const xhr = new XMLHttpRequest();
+          xhr.upload.addEventListener("progress", (e) => {
+            progress.max = e.total;
+            progress.value = e.loaded;
+          });
+          xhr.addEventListener("load", () => resolve(xhr.status === 201 ? null : xhr.responseText));
+          xhr.addEventListener("error", () => resolve("通信に失敗しました"));
+          xhr.open("POST", "/");
+          xhr.send(body);
+        });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const button = form.querySelector("button");
+        button.disabled = true;
+        for (const file of files.files) {
+          const item = document.createElement("li");
+          const progress = document.createElement("progress");
+          item.append(`${title.value} / ${file.name}`, progress);
+          results.prepend(item);
+          const error = await send(file, progress);
+          progress.remove();
+          const status = document.createElement("div");
+          status.textContent = error ?? "完了";
+          if (error) status.className = "error";
+          item.append(status);
+        }
+        form.reset();
+        button.disabled = false;
+      });
+    </script>
+  </body>
+</html>
