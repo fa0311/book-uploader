@@ -1,6 +1,6 @@
 # book-uploader
 
-A one-page uploader for a [Kavita](https://www.kavitareader.com/) book library. Pick PDF files, give a title, and they are saved as `/book/<title>/<file>`. Choosing a title that already exists adds the files to that folder.
+A one-page uploader for a [Kavita](https://www.kavitareader.com/) book library. Pick or drop any number of PDF files, give each a title (the file name by default), and each is saved as `/book/<title>/<file>`. Books with the same title, or a title that already exists, share a folder.
 
 There is no login: put it behind something that limits who can reach it.
 

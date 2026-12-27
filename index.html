@@ -14,9 +14,15 @@
         margin: 2rem auto;
         padding: 0 1rem;
       }
-      label {
+      #drop {
         display: block;
-        margin-top: 1rem;
+        padding: 1.5rem 1rem;
+        border: 2px dashed gray;
+        border-radius: 0.5rem;
+      }
+      #drop input {
+        display: block;
+        margin-top: 0.5rem;
       }
       input[type="text"] {
         width: 100%;
@@ -25,17 +31,25 @@
         padding: 0.4rem;
       }
       button {
-        margin-top: 1rem;
         font: inherit;
         padding: 0.4rem 1.2rem;
+      }
+      form > button {
+        margin-top: 1rem;
       }
       ul {
         padding: 0;
         list-style: none;
       }
       li {
-        margin-top: 0.5rem;
+        margin-top: 1rem;
         overflow-wrap: anywhere;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.3rem 0.5rem;
+      }
+      li > div {
+        grid-column: 1 / -1;
       }
       progress {
         width: 100%;
@@ -48,14 +62,11 @@
   <body>
     <h1>book アップローダー</h1>
     <form id="form">
-      <label>
-        ファイル (PDF)
-        <input id="files" type="file" accept=".pdf" multiple required />
+      <label id="drop">
+        PDF を選ぶか、ここにドロップ (複数可)
+        <input id="picker" type="file" accept=".pdf" multiple />
       </label>
-      <label>
-        タイトル (フォルダ名。既存のタイトルを選ぶとそこに追加)
-        <input id="title" type="text" list="titles" autocomplete="off" required />
-      </label>
+      <ul id="books"></ul>
       <datalist id="titles">
         {{range .}}
         <option value="{{.}}"></option>
@@ -63,25 +74,58 @@
       </datalist>
       <button>アップロード</button>
     </form>
-    <ul id="results"></ul>
+    <p>タイトルがフォルダ名になります。同じタイトルの本は同じフォルダに入ります。</p>
     <p>Kavita には毎日のスキャンで反映されます。すぐ読みたいときは Kavita で book をスキャンしてください。</p>
 
     <script>
       const form = document.getElementById("form");
-      const files = document.getElementById("files");
-      const title = document.getElementById("title");
-      const results = document.getElementById("results");
+      const drop = document.getElementById("drop");
+      const picker = document.getElementById("picker");
+      const books = document.getElementById("books");
+      const button = form.querySelector("button");
 
-      files.addEventListener("change", () => {
-        if (title.value === "" && files.files.length > 0) {
-          title.value = files.files[0].name.replace(/\.[^.]+$/, "");
+      // まだ送っていない本。1 冊ずつタイトルを持つ
+      const pending = new Map();
+
+      const add = (files) => {
+        for (const file of files) {
+          const item = document.createElement("li");
+          const title = document.createElement("input");
+          title.type = "text";
+          title.required = true;
+          title.autocomplete = "off";
+          title.setAttribute("list", "titles");
+          title.value = file.name.replace(/\.[^.]+$/, "");
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "外す";
+          remove.addEventListener("click", () => {
+            pending.delete(item);
+            item.remove();
+          });
+          const name = document.createElement("div");
+          name.textContent = file.name;
+          const status = document.createElement("div");
+          item.append(name, title, remove, status);
+          books.append(item);
+          pending.set(item, { file, title, remove, status });
         }
+      };
+
+      picker.addEventListener("change", () => {
+        add(picker.files);
+        picker.value = "";
+      });
+      drop.addEventListener("dragover", (e) => e.preventDefault());
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        add(e.dataTransfer.files);
       });
 
-      const send = (file, progress) =>
+      const send = (file, title, progress) =>
         new Promise((resolve) => {
           const body = new FormData();
-          body.append("title", title.value);
+          body.append("title", title);
           body.append("file", file);
           const xhr = new XMLHttpRequest();
           xhr.upload.addEventListener("progress", (e) => {
@@ -94,23 +138,25 @@
           xhr.send(body);
         });
 
+      // 失敗した本は残るので、タイトルを直してもう一度押せる
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const button = form.querySelector("button");
         button.disabled = true;
-        for (const file of files.files) {
-          const item = document.createElement("li");
+        for (const [item, { file, title, remove, status }] of [...pending]) {
           const progress = document.createElement("progress");
-          item.append(`${title.value} / ${file.name}`, progress);
-          results.prepend(item);
-          const error = await send(file, progress);
-          progress.remove();
-          const status = document.createElement("div");
-          status.textContent = error ?? "完了";
-          if (error) status.className = "error";
-          item.append(status);
+          status.className = "";
+          status.replaceChildren(progress);
+          const error = await send(file, title.value, progress);
+          if (error) {
+            status.className = "error";
+            status.textContent = error;
+          } else {
+            status.textContent = "完了";
+            title.disabled = true;
+            remove.remove();
+            pending.delete(item);
+          }
         }
-        form.reset();
         button.disabled = false;
       });
     </script>
