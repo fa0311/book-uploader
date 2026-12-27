@@ -1,4 +1,4 @@
-// Puts PDF and EPUB files into a Kavita book library, as /book/<title>/<file>.
+// Puts PDF files into a Kavita book library, as /book/<title>/<file>.
 package main
 
 import (
@@ -117,10 +117,8 @@ func upload(r *http.Request) error {
 		if strings.HasPrefix(name, ".") {
 			return &httpError{http.StatusBadRequest, "ファイル名が使えません"}
 		}
-		switch strings.ToLower(filepath.Ext(name)) {
-		case ".pdf", ".epub":
-		default:
-			return &httpError{http.StatusBadRequest, "PDF か EPUB だけ置けます"}
+		if strings.ToLower(filepath.Ext(name)) != ".pdf" {
+			return &httpError{http.StatusBadRequest, "PDF だけ置けます"}
 		}
 		if err := save(dir, name, part); err != nil {
 			return err
